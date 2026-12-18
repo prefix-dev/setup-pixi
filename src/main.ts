@@ -7,7 +7,7 @@ import { downloadTool } from '@actions/tool-cache'
 import { parse } from 'smol-toml'
 import type { PixiSource } from './options'
 import { options } from './options'
-import { execute, pixiCmd, renderPixiUrl } from './util'
+import { execute, executeWithRetry, pixiCmd, renderPixiUrl } from './util'
 import { tryRestoreGlobalCache, tryRestoreProjectCache, saveGlobalCache, saveProjectCache } from './cache'
 import { activateEnvironment } from './activate'
 
@@ -78,19 +78,21 @@ const pixiLogin = async () => {
     // tokens get censored in the logs as long as they are a github secret
     if ('token' in auth) {
       core.debug(`Logging in to ${auth.host} with token`)
-      await execute(pixiCmd(`auth login --token ${auth.token} ${auth.host}`, false))
+      await executeWithRetry(pixiCmd(`auth login --token ${auth.token} ${auth.host}`, false))
     } else if ('username' in auth) {
       core.debug(`Logging in to ${auth.host} with username and password`)
-      await execute(pixiCmd(`auth login --username ${auth.username} --password ${auth.password} ${auth.host}`, false))
+      await executeWithRetry(
+        pixiCmd(`auth login --username ${auth.username} --password ${auth.password} ${auth.host}`, false)
+      )
     } else if ('s3AccessKeyId' in auth) {
       core.debug(`Logging in to ${auth.host} with s3 credentials`)
       const command = auth.s3SessionToken
         ? `auth login --s3-access-key-id ${auth.s3AccessKeyId} --s3-secret-access-key ${auth.s3SecretAccessKey} --s3-session-token ${auth.s3SessionToken} ${auth.host}`
         : `auth login --s3-access-key-id ${auth.s3AccessKeyId} --s3-secret-access-key ${auth.s3SecretAccessKey} ${auth.host}`
-      await execute(pixiCmd(command, false))
+      await executeWithRetry(pixiCmd(command, false))
     } else if ('condaToken' in auth) {
       core.debug(`Logging in to ${auth.host} with conda token`)
-      await execute(pixiCmd(`auth login --conda-token ${auth.condaToken} ${auth.host}`, false))
+      await executeWithRetry(pixiCmd(`auth login --conda-token ${auth.condaToken} ${auth.host}`, false))
     } else if ('workloadIdentity' in auth) {
       core.debug(`Logging in to ${auth.host} with workload identity`)
       if (process.env.GITHUB_ACTIONS === 'true' && !process.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
@@ -108,7 +110,7 @@ const pixiLogin = async () => {
       if (auth.workloadIdentityTokenEndpoint) {
         command += ` --workload-identity-token-endpoint ${auth.workloadIdentityTokenEndpoint}`
       }
-      await execute(pixiCmd(`${command} ${auth.host}`, false))
+      await executeWithRetry(pixiCmd(`${command} ${auth.host}`, false))
     }
     await execute(pixiCmd('auth status', false))
   })
