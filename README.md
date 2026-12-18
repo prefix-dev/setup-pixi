@@ -180,6 +180,8 @@ There are currently six ways to authenticate with pixi:
 
 For more information, see the [pixi documentation](https://pixi.sh/latest/deployment/authentication/).
 
+If `pixi auth login` fails, for example because of a transient DNS or network error while contacting the registry, the action retries it up to three more times, waiting 1s, 2s and 5s between attempts, before failing.
+
 > [!WARNING]
 > Please only store sensitive information using [GitHub secrets](https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions). Do not store them in your repository.
 > When your sensitive information is stored in a GitHub secret, you can access it using the `${{ secrets.SECRET_NAME }}` syntax.

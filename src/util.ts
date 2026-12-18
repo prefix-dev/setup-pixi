@@ -93,6 +93,34 @@ export const execute = (cmd: string[]) => {
   return exec(`"${cmd[0]}"`, cmd.slice(1), { cwd: options.workingDirectory })
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Executes a command and retries it with backoff if it fails.
+ * Use this for commands that talk to the network and are safe to re-run,
+ * e.g. `pixi auth login`, so that transient failures (DNS hiccups, connection
+ * resets, 5xx responses) do not fail the whole workflow.
+ * `retryDelaysMs` holds the wait before each retry; its length is the number of retries.
+ */
+export const executeWithRetry = async (cmd: string[], retryDelaysMs: number[] = [1000, 2000, 5000]) => {
+  const attempts = retryDelaysMs.length + 1
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await execute(cmd)
+    } catch (error) {
+      if (attempt >= attempts) {
+        throw error
+      }
+      const delayMs = retryDelaysMs[attempt - 1]
+      core.warning(
+        `Attempt ${attempt}/${attempts} failed: ${error instanceof Error ? error.message : String(error)}. ` +
+          `Retrying in ${delayMs / 1000}s.`
+      )
+      await sleep(delayMs)
+    }
+  }
+}
+
 export const executeGetOutput = (cmd: string[], execOptions: ExecOptions) => {
   core.debug(`Executing: \`${cmd.toString()}\``)
   // needs escaping if cmd[0] contains spaces

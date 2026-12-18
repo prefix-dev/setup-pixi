@@ -37642,6 +37642,24 @@ var execute = (cmd) => {
   debug(`Executing: \`${cmd.toString()}\``);
   return exec(`"${cmd[0]}"`, cmd.slice(1), { cwd: options.workingDirectory });
 };
+var sleep = (ms) => new Promise((resolve3) => setTimeout(resolve3, ms));
+var executeWithRetry = async (cmd, retryDelaysMs = [1e3, 2e3, 5e3]) => {
+  const attempts = retryDelaysMs.length + 1;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await execute(cmd);
+    } catch (error3) {
+      if (attempt >= attempts) {
+        throw error3;
+      }
+      const delayMs = retryDelaysMs[attempt - 1];
+      warning(
+        `Attempt ${attempt}/${attempts} failed: ${error3 instanceof Error ? error3.message : String(error3)}. Retrying in ${delayMs / 1e3}s.`
+      );
+      await sleep(delayMs);
+    }
+  }
+};
 var executeGetOutput = (cmd, execOptions) => {
   debug(`Executing: \`${cmd.toString()}\``);
   const defaultOptions4 = { cwd: options.workingDirectory };
@@ -76178,7 +76196,7 @@ function isRetryableStatusCode(statusCode) {
   ];
   return retryableStatusCodes.includes(statusCode);
 }
-function sleep(milliseconds) {
+function sleep2(milliseconds) {
   return __awaiter15(this, void 0, void 0, function* () {
     return new Promise((resolve3) => setTimeout(resolve3, milliseconds));
   });
@@ -76215,7 +76233,7 @@ function retry(name_1, method_1, getStatusCode_1) {
         debug(`${name} - Error is not retryable`);
         break;
       }
-      yield sleep(delay4);
+      yield sleep2(delay4);
       attempt++;
     }
     throw Error(`${name} failed: ${errorMessage}`);
@@ -81141,17 +81159,19 @@ var pixiLogin = async () => {
   await group("Logging in to private channel", async () => {
     if ("token" in auth) {
       debug(`Logging in to ${auth.host} with token`);
-      await execute(pixiCmd(`auth login --token ${auth.token} ${auth.host}`, false));
+      await executeWithRetry(pixiCmd(`auth login --token ${auth.token} ${auth.host}`, false));
     } else if ("username" in auth) {
       debug(`Logging in to ${auth.host} with username and password`);
-      await execute(pixiCmd(`auth login --username ${auth.username} --password ${auth.password} ${auth.host}`, false));
+      await executeWithRetry(
+        pixiCmd(`auth login --username ${auth.username} --password ${auth.password} ${auth.host}`, false)
+      );
     } else if ("s3AccessKeyId" in auth) {
       debug(`Logging in to ${auth.host} with s3 credentials`);
       const command = auth.s3SessionToken ? `auth login --s3-access-key-id ${auth.s3AccessKeyId} --s3-secret-access-key ${auth.s3SecretAccessKey} --s3-session-token ${auth.s3SessionToken} ${auth.host}` : `auth login --s3-access-key-id ${auth.s3AccessKeyId} --s3-secret-access-key ${auth.s3SecretAccessKey} ${auth.host}`;
-      await execute(pixiCmd(command, false));
+      await executeWithRetry(pixiCmd(command, false));
     } else if ("condaToken" in auth) {
       debug(`Logging in to ${auth.host} with conda token`);
-      await execute(pixiCmd(`auth login --conda-token ${auth.condaToken} ${auth.host}`, false));
+      await executeWithRetry(pixiCmd(`auth login --conda-token ${auth.condaToken} ${auth.host}`, false));
     } else if ("workloadIdentity" in auth) {
       debug(`Logging in to ${auth.host} with workload identity`);
       if (process.env.GITHUB_ACTIONS === "true" && !process.env.ACTIONS_ID_TOKEN_REQUEST_URL) {
@@ -81169,7 +81189,7 @@ var pixiLogin = async () => {
       if (auth.workloadIdentityTokenEndpoint) {
         command += ` --workload-identity-token-endpoint ${auth.workloadIdentityTokenEndpoint}`;
       }
-      await execute(pixiCmd(`${command} ${auth.host}`, false));
+      await executeWithRetry(pixiCmd(`${command} ${auth.host}`, false));
     }
     await execute(pixiCmd("auth status", false));
   });
